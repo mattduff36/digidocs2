@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { isAccountSwitcherEnabled } from '@/lib/account-switch/feature-flag';
 import {
@@ -76,6 +76,7 @@ const demoPersonaStyles: Record<DemoPersona['key'], DemoPersonaStyle> = {
 
 export default function LoginPage() {
   const { signIn } = useAuth();
+  const reduceMotion = useReducedMotion();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -151,6 +152,7 @@ export default function LoginPage() {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex items-start justify-center p-4 pb-24 pt-12 sm:pt-16 md:pt-24 relative overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950">
       {/* Subtle background pattern */}
       <div className="absolute inset-0 bg-[linear-gradient(rgba(241,214,74,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(241,214,74,0.03)_1px,transparent_1px)] bg-[size:64px_64px]" />
@@ -183,6 +185,8 @@ export default function LoginPage() {
               <motion.button
                 type="button"
                 onClick={() => setPersonaDrawerOpen(true)}
+                aria-haspopup="dialog"
+                disabled={loading}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.35, duration: 0.4 }}
@@ -195,7 +199,7 @@ export default function LoginPage() {
               >
                 <motion.span
                   className="shrink-0"
-                  animate={{ scale: [1, 1.25, 1] }}
+                  animate={reduceMotion ? undefined : { scale: [1, 1.25, 1] }}
                   transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
                   aria-hidden="true"
                 >
@@ -210,18 +214,18 @@ export default function LoginPage() {
                       {demoSharedDataNoticeText}
                     </span>
                     <span className="block text-xs leading-5 text-brand-yellow/90">
-                      Click the glowing demo accounts button to sign in instantly as a demo persona.
+                      Choose a role to explore the shared demo.
                     </span>
                   </span>
                 ) : (
                   <span>
-                    Trying the demo? Click the glowing button in the top-right corner to sign in
-                    instantly as a demo persona.
+                    <span className="block font-semibold">Explore the demo</span>
+                    <span className="block text-xs">Choose a role. No sign-up needed.</span>
                   </span>
                 )}
                 <motion.span
                   className="shrink-0"
-                  animate={{ x: [0, 4, 0], y: [0, -4, 0] }}
+                  animate={reduceMotion ? undefined : { x: [0, 4, 0], y: [0, -4, 0] }}
                   transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
                   aria-hidden="true"
                 >
@@ -237,7 +241,7 @@ export default function LoginPage() {
           <CardContent className="p-8">
             <form onSubmit={handleSubmit} className="space-y-5">
               {error && (
-                <div className="p-3 text-sm text-red-300 bg-red-900/30 border border-red-700/50 rounded-lg backdrop-blur-sm">
+                <div role="alert" className="p-3 text-sm text-red-300 bg-red-900/30 border border-red-700/50 rounded-lg backdrop-blur-sm">
                   {error}
                 </div>
               )}
@@ -312,6 +316,8 @@ export default function LoginPage() {
           <motion.button
             type="button"
             aria-label="Open demo accounts"
+            aria-haspopup="dialog"
+            disabled={loading}
             title="Demo accounts"
             onClick={() => setPersonaDrawerOpen(true)}
             initial={{ opacity: 0, scale: 0.6, y: -12 }}
@@ -321,11 +327,11 @@ export default function LoginPage() {
             whileTap={{ scale: 0.94 }}
             className="group fixed right-4 top-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-brand-yellow text-slate-900 shadow-lg shadow-brand-yellow/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 sm:right-6 sm:top-6 sm:h-16 sm:w-16"
           >
-            <span className="absolute inset-0 rounded-full bg-brand-yellow/40 animate-ping [animation-duration:2.5s]" aria-hidden="true" />
+            <span className="absolute inset-0 rounded-full bg-brand-yellow/40 animate-ping [animation-duration:2.5s] motion-reduce:animate-none" aria-hidden="true" />
             <span className="absolute inset-0 rounded-full bg-brand-yellow" aria-hidden="true" />
             <motion.span
               className="relative flex items-center justify-center"
-              animate={{ rotate: [0, -12, 10, -8, 6, -3, 0], x: [0, -1.5, 1.5, -1, 1, 0, 0] }}
+              animate={reduceMotion ? undefined : { rotate: [0, -12, 10, -8, 6, -3, 0], x: [0, -1.5, 1.5, -1, 1, 0, 0] }}
               transition={{ duration: 0.7, repeat: Infinity, repeatDelay: 3.5, ease: 'easeInOut', delay: 1.2 }}
               aria-hidden="true"
             >
@@ -367,7 +373,7 @@ export default function LoginPage() {
                           Demo Personas
                         </DialogPrimitive.Title>
                         <DialogPrimitive.Description className="mt-1 text-sm text-muted-foreground">
-                          Choose a role to explore the product with resettable dummy data.
+                          Choose the view you want to try. This shared demo uses fictional sample data.
                         </DialogPrimitive.Description>
                         <DialogPrimitive.Close asChild>
                           <button
@@ -382,7 +388,7 @@ export default function LoginPage() {
 
                       <div className="flex-1 space-y-3 overflow-y-auto p-6">
                         {error && (
-                          <div className="rounded-lg border border-red-700/50 bg-red-900/30 p-3 text-sm text-red-300">
+                          <div role="alert" className="rounded-lg border border-red-700/50 bg-red-900/30 p-3 text-sm text-red-300">
                             {error}
                           </div>
                         )}
@@ -478,6 +484,7 @@ export default function LoginPage() {
         </>
       )}
     </div>
+    </MotionConfig>
   );
 }
 

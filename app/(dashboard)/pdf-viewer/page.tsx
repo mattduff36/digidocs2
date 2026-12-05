@@ -14,7 +14,7 @@ function PDFViewerContent() {
   const [hasReachedBottom, setHasReachedBottom] = useState(false);
   
   const url = searchParams.get('url');
-  const returnUrl = searchParams.get('return') || '/rams';
+  const requestedReturn = searchParams.get('return');
   const showSign = searchParams.get('sign') === '1';
 
   useEffect(() => {
@@ -80,6 +80,7 @@ function PDFViewerContent() {
       if (!['http:', 'https:'].includes(parsed.protocol)) {
         throw new Error('Unsupported PDF URL protocol');
       }
+      setError(null);
       setPdfUrl(normalizedUrl);
     } catch {
       setError('Invalid PDF URL');
@@ -103,15 +104,22 @@ function PDFViewerContent() {
   return (
     <div className="relative w-full" style={{ overscrollBehavior: 'contain' }}>
       <div className={`px-2 sm:px-4 ${showSign ? 'pb-32' : 'pb-8'}`}>
-        <PDFCanvasRenderer url={pdfUrl} />
+        <PDFCanvasRenderer url={pdfUrl} renderMode={showSign ? 'all' : 'viewport'} />
       </div>
 
       {showSign && (
         <button
           disabled={!hasReachedBottom}
           onClick={() => {
-            const sep = returnUrl.includes('?') ? '&' : '?';
-            router.push(`${returnUrl}${sep}openSign=1`);
+            const base = 'https://pdf-viewer.invalid';
+            let destination = new URL('/rams', base);
+            if (requestedReturn && requestedReturn.startsWith('/') &&
+                !requestedReturn.startsWith('//') && !/[\\\u0000-\u0020]/.test(requestedReturn)) {
+              const parsed = new URL(requestedReturn, base);
+              if (parsed.origin === base && !parsed.pathname.startsWith('//')) destination = parsed;
+            }
+            destination.searchParams.set('openSign', '1');
+            router.push(destination.pathname + destination.search + destination.hash);
           }}
           className={`fixed bottom-0 inset-x-0 z-50 flex items-center justify-center gap-2 text-white text-base font-medium h-24 transition-colors duration-200 ${
             hasReachedBottom

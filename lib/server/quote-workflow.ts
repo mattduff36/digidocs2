@@ -1,6 +1,4 @@
 import pg from 'pg';
-import { renderToStream } from '@react-pdf/renderer';
-import { QuotePDF } from '@/lib/pdf/quote-pdf';
 import { loadTemplateLogoDataUrl } from '@/lib/pdf/template-logo';
 import { getQuotesCustomersEmailConfig } from '@/lib/server/quotes-customers-email-config';
 import { sendResendEmail } from '@/lib/server/resend';
@@ -387,6 +385,10 @@ function getDefaultFromEmail(): string {
 }
 
 export async function renderQuotePdfAttachment(bundle: QuoteBundle): Promise<EmailAttachment> {
+  const [{ renderToStream }, { QuotePDF }] = await Promise.all([
+    import('@react-pdf/renderer'),
+    import('@/lib/pdf/quote-pdf'),
+  ]);
   const logoSrc = await loadTemplateLogoDataUrl();
 
   const pdfDocument = QuotePDF({

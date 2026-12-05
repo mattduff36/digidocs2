@@ -42,6 +42,7 @@ import { fetchCarryoverMapForFinancialYear, getEffectiveAllowance } from '@/lib/
 import { getCurrentFinancialYear } from '@/lib/utils/date';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
+import type { ReportBooking } from './absence-workbook';
 
 interface ProfileRow {
   id: string;
@@ -259,7 +260,10 @@ export function AllowancesContent({
   const searchParams = useSearchParams();
   const currentFinancialYear = getCurrentFinancialYear();
 
+  const rowsGeneration = useRef(0);
   const [rows, setRows] = useState<ProfileRow[]>([]);
+  const [reportBookings, setReportBookings] = useState<ReportBooking[]>([]);
+  const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState<string>('all');
@@ -401,17 +405,14 @@ export function AllowancesContent({
     if (!financialYearResolved) return;
     if (selectedFinancialYearStartYear === null) return;
     void loadRows();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, financialYearResolved, selectedFinancialYearStartYear]);
-
-  useEffect(() => {
-    if (activeTab === 'allowances' && financialYearResolved && selectedFinancialYearStartYear !== null && refreshKey !== undefined && refreshKey > 0) {
-      void loadRows();
-    }
+    return () => { rowsGeneration.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey, activeTab, financialYearResolved, selectedFinancialYearStartYear]);
 
   async function loadRows() {
+    if (selectedFinancialYearStartYear === null) return;
+    const generation = ++rowsGeneration.current;
+    const isCurrent = () => rowsGeneration.current === generation;
     setLoading(true);
     try {
       const fyStart = selectedFinancialYear.startIso;
@@ -425,6 +426,7 @@ export function AllowancesContent({
           .order('name'),
       ]);
 
+      if (!isCurrent()) return;
       if (reasonsError) throw reasonsError;
 
       type ReasonRow = { id: string; name: string; is_active: boolean; color: string | null };
@@ -442,13 +444,21 @@ export function AllowancesContent({
         setShutdownReasonId(annualReason.id || activeReasons[0]?.id || '');
       }
 
-      const { data: absences, error: absencesError } = await supabase
+      const loadPage = (offset: number) => supabase
         .from('absences')
-        .select('profile_id, reason_id, status, duration_days, date')
-        .gte('date', fyStart)
-        .lte('date', fyEnd);
-
-      if (absencesError) throw absencesError;
+        .select('profile_id, reason_id, status, duration_days, date, end_date, is_half_day, half_day_session')
+        .lte('date', fyEnd)
+        .or('date.gte.' + fyStart + ',end_date.gte.' + fyStart)
+        .order('id')
+        .range(offset, offset + 499);
+      const absences = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await loadPage(offset);
+        if (!isCurrent()) return;
+        if (error) throw error;
+        absences.push(...(data || []));
+        if (!data || data.length < 500) break;
+      }
 
       const todayStr = formatLocalDate(new Date());
 
@@ -462,7 +472,8 @@ export function AllowancesContent({
         }
       >();
 
-      for (const absence of absences || []) {
+      for (const absence of absences) {
+        if (absence.date < fyStart) continue;
         if (!summaryByProfile.has(absence.profile_id)) {
           summaryByProfile.set(absence.profile_id, {
             annualTaken: 0,
@@ -503,8 +514,8 @@ export function AllowancesContent({
         team: profile.team || null,
         role: profile.role || null,
       })) as ProfileData[];
-      if (selectedFinancialYearStartYear === null) return;
       const carryoverByProfile = await fetchCarryoverMapForFinancialYear(supabase, selectedFinancialYearStartYear);
+      if (!isCurrent()) return;
       const computedRows: ProfileRow[] = typedProfiles.map((profile) => {
         const totals = summaryByProfile.get(profile.id) || {
           annualTaken: 0,
@@ -562,12 +573,24 @@ export function AllowancesContent({
         .sort((a, b) => a.label.localeCompare(b.label));
       setBulkRoleOptions(roleOptions);
 
+      const reasonNames = new Map(typedReasons.map(reason => [reason.id, reason.name]));
+      setReportBookings(absences
+        .filter(row => row.status === 'approved' || row.status === 'processed')
+        .map(row => ({
+          profileId: row.profile_id, date: row.date, endDate: row.end_date,
+          isHalfDay: Boolean(row.is_half_day), halfDaySession: row.half_day_session,
+          days: row.duration_days ?? 0, annual: row.reason_id === annualReason.id,
+          reason: reasonNames.get(row.reason_id) || 'Other absence',
+        })));
       setRows(computedRows);
     } catch (error) {
+      if (!isCurrent()) return;
+      setRows([]);
+      setReportBookings([]);
       console.error('Error fetching allowance rows:', error);
       toast.error('Failed to load employee allowances');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }
 
@@ -1013,6 +1036,18 @@ export function AllowancesContent({
     }
   }
 
+  async function exportReport(calendar: boolean) {
+    setExporting(true);
+    try {
+      const { downloadAbsenceWorkbook } = await import('./absence-workbook');
+      await downloadAbsenceWorkbook(filteredRows, reportBookings, selectedFinancialYear.start.getFullYear(), calendar);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not export absence report');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   if (loading) {
     return <PageLoader message="Loading allowances..." />;
   }
@@ -1037,6 +1072,10 @@ export function AllowancesContent({
                 Read-only access: you can view allowances but cannot edit them.
               </p>
             ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={exporting || !filteredRows.length} onClick={() => void exportReport(false)}>Export allowances</Button>
+            <Button variant="outline" disabled={exporting || !filteredRows.length} onClick={() => void exportReport(true)}>Export monthly totals and calendars</Button>
           </div>
         </CardHeader>
       </Card>
