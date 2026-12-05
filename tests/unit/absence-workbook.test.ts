@@ -33,4 +33,12 @@ describe('absence workbook', () => {
     expect(grid.getRow(3).getCell(10).value).toBe('A1');
     expect(key.getCell('B3').value).toBe('Training');
   });
+
+  it('keeps downloading with conflicting bookings, lists the exception and does not guess calendar totals', async () => {
+    const book = await buildAbsenceWorkbook([employee], [{ ...booking, days: 2 }], 2026, true);
+    expect(book.getWorksheet('Holiday days by month')?.getCell('O2').value).toBe(0);
+    expect(book.getWorksheet('Holiday days by month')?.getCell('P2').value).toBe(1);
+    expect(book.getWorksheet('Bookings to review')?.getCell('F2').value).toBe(2);
+    expect(book.getWorksheet('Bookings to review')?.getCell('G2').value).toBe(3);
+  });
 });
